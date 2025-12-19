@@ -1,0 +1,60 @@
+name: di-layout-md
+
+services:
+  layout:
+    image: mcr.microsoft.com/azure-cognitive-services/form-recognizer/layout-4.0:latest
+    container_name: di-layout
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      # Required to run Cognitive Services containers
+      - EULA=accept
+      - Billing=${BILLING_ENDPOINT}
+      - ApiKey=${DI_KEY}
+
+      # Optional diagnostics (safe defaults)
+      - Logging:Console:LogLevel:Default=Information
+    # Healthcheck endpoint varies by image; leaving out avoids false negatives.
+    # If you want one, add it after confirming the container's health route.
+    # healthcheck:
+    #   test: ["CMD", "curl", "-f", "http://localhost:5000/status"]
+    #   interval: 30s
+    #   timeout: 5s
+    #   retries: 5
+
+  # Optional: run the client in a container (so you don't need Python locally)
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: di-layout-client
+    depends_on:
+      - layout
+    environment:
+      - DI_ENDPOINT=http://layout:5000
+      - DI_API_KEY=${DI_KEY}
+      - DI_API_VERSION=2024-11-30
+      - DI_MODEL_ID=prebuilt-layout
+    volumes:
+      - ./data:/data
+    # Example: analyze /data/input/sample.pdf and write /data/output/sample.md
+    # docker compose run --rm client --file /data/input/sample.pdf --out-md /data/output/sample.md --output-figures --figures-dir /data/output/figures
+    entrypoint: ["python", "/app/di_layout_to_markdown.py"]
+
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+    container_name: di-layout-ui
+    depends_on:
+      - layout
+    environment:
+      - DI_ENDPOINT=http://layout:5000
+      - DI_API_KEY=${DI_KEY}
+      - DI_API_VERSION=2024-11-30
+      - DI_MODEL_ID=prebuilt-layout
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/data
